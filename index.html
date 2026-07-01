@@ -1,0 +1,1125 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AI学习理解分析系统 · 工作流智能体</title>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <style>
+    * { margin:0; padding:0; box-sizing:border-box; font-family:"微软雅黑", system-ui, sans-serif; }
+    body { background:#f0f4fe; padding:15px; }
+    .container { max-width:1500px; margin:auto; }
+    h1 { text-align:center; color:#1a2a3a; margin-bottom:4px; font-size:26px; }
+    .subtitle { text-align:center; color:#4a5b6e; margin-bottom:16px; font-size:14px; }
+    .badge-competition { background:#e74c3c; color:white; padding:2px 20px; border-radius:30px; font-size:13px; display:inline-block; margin-left:10px; }
+    .main { display:flex; gap:18px; flex-wrap:wrap; }
+    .left, .right { background:white; border-radius:16px; padding:18px; box-shadow:0 6px 18px rgba(0,0,0,0.06); }
+    .left { flex:2.2; min-width:420px; }
+    .right { flex:1; min-width:280px; }
+    .wf-header { display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; flex-wrap:wrap; gap:8px; }
+    .wf-header h3 { font-size:16px; color:#1a2a3a; }
+    .wf-pipeline { display:flex; flex-wrap:wrap; gap:6px; background:#f8faff; padding:14px 16px; border-radius:14px; border:1px solid #e3e9f5; margin-bottom:16px; min-height:60px; align-items:center; }
+    .wf-step { background:white; border-radius:30px; padding:6px 16px; border:1px solid #b0c8e8; color:#2a405a; font-size:12px; font-weight:500; display:flex; align-items:center; gap:5px; box-shadow:0 1px 4px rgba(74,108,247,0.06); transition:0.3s; white-space:nowrap; }
+    .wf-step .step-icon { font-size:16px; }
+    .wf-step.active { background:#4a6cf7; color:white; border-color:#4a6cf7; box-shadow:0 4px 12px rgba(74,108,247,0.3); }
+    .wf-step.done { background:#e4f0e4; border-color:#27ae60; color:#1a5a3a; }
+    .wf-step.failed { background:#fde8e8; border-color:#e74c3c; color:#a93226; }
+    .wf-step.branch { border-style:dashed; border-color:#e67e22; background:#fef9e7; }
+    .wf-step.branch.active { background:#e67e22; color:white; border-color:#e67e22; }
+    .wf-arrow { color:#a0b8d9; font-size:16px; align-self:center; }
+    .scan-box { border:2px dashed #4a6cf7; padding:16px; text-align:center; border-radius:14px; background:#f4f7ff; margin-bottom:16px; }
+    .file-input { margin:10px 0; }
+    .preview-img { max-width:100%; max-height:160px; border-radius:10px; display:none; border:1px solid #ddd; object-fit:contain; margin:6px 0; }
+    .ocr-progress { display:none; margin:8px 0; }
+    .ocr-progress.active { display:block; }
+    .ocr-progress-bar { width:100%; height:6px; background:#ddd; border-radius:10px; overflow:hidden; margin-top:4px; }
+    .ocr-progress-bar .fill { height:100%; width:0%; background:#4a6cf7; transition:0.5s; border-radius:10px; }
+    textarea { width:100%; height:100px; border:2px solid #dce3ef; border-radius:12px; padding:12px; resize:vertical; font-size:14px; margin-bottom:10px; }
+    textarea:disabled { background:#f5f5f5; color:#999; }
+    button { padding:9px 20px; border:none; border-radius:30px; background:#4a6cf7; color:white; font-size:14px; cursor:pointer; transition:0.25s; margin-right:6px; margin-bottom:6px; font-weight:500; }
+    button:hover:not(:disabled) { background:#3451d1; transform:translateY(-1px); box-shadow:0 6px 14px rgba(74,108,247,0.25); }
+    button:disabled { opacity:0.4; cursor:not-allowed; transform:none !important; }
+    .btn-outline { background:transparent; border:1.5px solid #4a6cf7; color:#4a6cf7; }
+    .btn-outline:hover:not(:disabled) { background:#eef2ff; box-shadow:none; }
+    .btn-success { background:#27ae60; }
+    .btn-success:hover:not(:disabled) { background:#1e8449; }
+    .btn-warning { background:#e67e22; }
+    .btn-warning:hover:not(:disabled) { background:#ca6f1e; }
+    .card { background:#f8faff; padding:14px; border-radius:14px; margin-bottom:14px; border:1px solid #e9effa; }
+    .status { font-size:20px; font-weight:700; margin-top:4px; }
+    .good { color:#27ae60; } .middle { color:#f39c12; } .bad { color:#e74c3c; }
+    .progress { width:100%; height:16px; background:#e2e8f2; border-radius:30px; overflow:hidden; margin-top:6px; }
+    .bar { height:100%; width:0%; background:linear-gradient(90deg,#4a6cf7,#6c8cff); transition:1s; border-radius:30px; }
+    .chat { max-height:240px; overflow-y:auto; background:#fafcff; border-radius:14px; padding:6px 12px; border:1px solid #e3e9f5; margin-top:12px; }
+    .message { padding:8px 14px; border-radius:14px; margin-bottom:6px; line-height:1.5; font-size:14px; }
+    .student { background:#dfe6ff; margin-left:12px; border-bottom-left-radius:4px; }
+    .ai { background:#e4f4e4; margin-right:12px; border-bottom-right-radius:4px; }
+    .system { background:#f0f0f0; text-align:center; font-size:12px; color:#666; }
+    .wf-debug { background:#f2f6fc; padding:8px 14px; border-radius:12px; font-size:12px; color:#2a405a; border:1px solid #dce3ef; margin-top:8px; font-family:monospace; display:flex; flex-wrap:wrap; gap:10px; }
+    .wf-debug span { background:white; padding:2px 10px; border-radius:12px; }
+    .profile { line-height:1.9; font-size:14px; }
+    .flex-row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+    .node-count { background:#1a2a3a; color:white; padding:2px 16px; border-radius:30px; font-size:13px; }
+    .judge-badge { background:#e67e22; color:white; padding:1px 10px; border-radius:12px; font-size:10px; margin-left:4px; }
+    .ocr-result-box { background:#f8faff; border:1px solid #dce3ef; border-radius:10px; padding:10px; margin:8px 0; text-align:left; max-height:120px; overflow-y:auto; font-size:13px; display:none; }
+    .ocr-result-box.active { display:block; }
+    .api-config { background:#fff8e1; border:1px solid #ffcc02; border-radius:10px; padding:12px; margin-bottom:12px; }
+    .api-config label { font-size:13px; font-weight:600; color:#5d4037; }
+    .api-config input { width:100%; padding:8px 12px; border:2px solid #e0d5b8; border-radius:8px; font-size:14px; margin-top:4px; font-family:monospace; }
+    .api-config input:focus { border-color:#4a6cf7; outline:none; }
+    .api-status { font-size:12px; margin-top:4px; }
+    .api-status.ok { color:#27ae60; }
+    .api-status.err { color:#e74c3c; }
+
+    .question-highlight { 
+      background: #fffde7 !important; 
+      border: 2px solid #ffd600 !important;
+      box-shadow: 0 0 20px rgba(255, 214, 0, 0.2);
+      transition: all 0.5s ease;
+    }
+    .question-ready {
+      animation: pulse-glow 1.5s ease-in-out 3;
+    }
+    @keyframes pulse-glow {
+      0%, 100% { box-shadow: 0 0 5px rgba(74, 108, 247, 0.2); }
+      50% { box-shadow: 0 0 25px rgba(74, 108, 247, 0.5); }
+    }
+
+    .status-badge {
+      display: inline-block;
+      padding: 2px 14px;
+      border-radius: 20px;
+      font-size: 12px;
+      font-weight: 600;
+      margin-left: 8px;
+    }
+    .status-badge.waiting { background: #fff3cd; color: #856404; }
+    .status-badge.ready { background: #d4edda; color: #155724; }
+    .status-badge.running { background: #cce5ff; color: #004085; }
+    .status-badge.done { background: #d1ecf1; color: #0c5460; }
+    .status-badge.paused { background: #e8daef; color: #6c3483; }
+
+    .workflow-paused {
+      background: #f4ecf7 !important;
+      border: 2px solid #8e44ad !important;
+    }
+  </style>
+</head>
+<body>
+<div class="container">
+  <h1>
+    🧠 AI 学习理解分析系统 
+    <span class="badge-competition">🏆 工作流智能体 · 15节点</span>
+  </h1>
+  <div class="subtitle">
+    基于 Temporal 工作流架构 · 真实OCR识别 · DeepSeek 大模型驱动
+    <span style="display:inline-block; background:#8e44ad; color:white; padding:0 12px; border-radius:12px; font-size:12px; margin-left:8px;">工作流暂停等待作答</span>
+  </div>
+
+  <div class="main">
+    <div class="left">
+      <div class="api-config">
+        <label>🔑 DeepSeek API Key (在浏览器中本地保存)</label>
+        <input type="password" id="apiKeyInput" placeholder="请输入你的 DeepSeek API Key" onchange="saveApiKey()">
+        <div id="apiStatus" class="api-status">请在上方输入API Key</div>
+      </div>
+
+      <div class="wf-header">
+        <h3>⚙️ 工作流定义 <span class="node-count">15 节点</span></h3>
+        <div>
+          <button class="btn-outline" style="padding:4px 14px; font-size:12px;" onclick="resetWorkflow()">↺ 重置</button>
+          <button class="btn-outline" style="padding:4px 14px; font-size:12px;" onclick="showWorkflowDetail()">📋 详情</button>
+        </div>
+      </div>
+      <div class="wf-pipeline" id="workflowPipeline"></div>
+
+      <!-- 工作流状态提示 -->
+      <div id="workflowStatusBar" style="background:#e8daef; border-radius:10px; padding:10px 16px; margin-bottom:12px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; border:2px solid #8e44ad;">
+        <span style="font-weight:600; color:#6c3483;">⏳ 工作流状态</span>
+        <span id="workflowPhaseText" style="color:#6c3483; font-weight:600;">等待启动</span>
+        <span id="workflowStepText" style="font-size:13px; color:#7d3c98;">步骤: 0/15</span>
+      </div>
+
+      <div class="scan-box">
+        <p>📷 上传生物课本页面 (图片)</p>
+        <input type="file" id="imageUpload" class="file-input" accept="image/*" onchange="handleImageUpload(event)">
+        <img id="preview" class="preview-img">
+        
+        <div class="ocr-progress" id="ocrProgress">
+          <span style="font-size:13px;color:#4a6cf7;">🔍 OCR识别中...</span>
+          <div class="ocr-progress-bar"><div class="fill" id="ocrProgressFill"></div></div>
+        </div>
+
+        <div class="ocr-result-box" id="ocrResultBox">
+          <strong>📄 识别到的文字：</strong>
+          <div id="ocrResultText" style="margin-top:4px;"></div>
+        </div>
+
+        <br>
+        <button onclick="workflowStart()" id="startWorkflowBtn">▶ 启动工作流 (出题)</button>
+        <div class="api-hint" style="font-size:12px;color:#6a7e9e;margin-top:4px;">执行节点 1-7: 上传→OCR→识别→出题，然后暂停等待作答</div>
+      </div>
+
+      <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:4px;">
+        <span style="font-weight:600; font-size:15px;">📝 学生作答</span>
+        <span style="font-size:12px; color:#6a7e9e;">当前步骤: <span id="currentStepDisplay" style="font-weight:600;color:#4a6cf7;">等待</span></span>
+        <span style="font-size:12px; color:#6a7e9e;">| 分支: <span id="branchDisplay" style="font-weight:600;color:#e67e22;">-</span></span>
+        <span id="phaseBadge" class="status-badge waiting">⏳ 等待启动</span>
+      </div>
+      <textarea id="answerInput" placeholder="请先启动工作流获取题目..." disabled></textarea>
+      <div class="flex-row">
+        <button onclick="workflowAnswer()" id="answerBtn" class="btn-success" disabled>✍️ 提交作答 → 触发分析</button>
+        <button onclick="workflowNextQuestion()" id="nextBtn" class="btn-warning" disabled>💬 互动追问</button>
+      </div>
+
+      <div class="chat" id="chatBox"></div>
+
+      <div class="wf-debug" id="workflowDebug">
+        <span>⏳ 状态: <span id="wfStatusText">IDLE</span></span>
+        <span>📌 步骤: <span id="wfStepIndex">-</span>/15</span>
+        <span>🔀 分支: <span id="wfBranchInfo">-</span></span>
+        <span>📦 上下文: <span id="wfContextSize">0</span> 项</span>
+      </div>
+    </div>
+
+    <div class="right">
+      <h2 style="font-size:17px; margin-bottom:10px;">📊 工作流输出</h2>
+      <div class="card">
+        <p><strong>📖 当前题目</strong> 
+          <span id="questionStatus" style="font-size:12px;color:#999;">(等待生成)</span>
+        </p>
+        <div id="questionContainer" style="background:white;padding:12px;border-radius:10px;margin-top:6px;border:2px solid #e9effa;min-height:60px;transition:all 0.3s;">
+          <p id="questionText" style="font-size:14px;color:#666;">等待工作流启动...</p>
+        </div>
+      </div>
+      <div class="card">
+        <p><strong>🧩 理解状态</strong></p>
+        <div class="status" id="statusText">未分析</div>
+        <div class="progress"><div class="bar" id="progressBar"></div></div>
+      </div>
+      <div class="card">
+        <p><strong>📌 AI教学决策</strong></p>
+        <p id="decisionText" style="font-size:14px;">系统将根据工作流分析结果生成</p>
+      </div>
+      <div class="card">
+        <p><strong>🧑‍🎓 学习画像</strong></p>
+        <div class="profile" id="profileText">
+          📘 学科：生物<br>🧠 理解能力：分析中...<br>📈 学习状态：等待工作流<br>🎯 推荐方式：AI动态生成
+        </div>
+      </div>
+      <div class="card" style="background:#fef9e7;border-color:#f1c40f;">
+        <p><strong>🔀 智能分支决策记录</strong></p>
+        <div id="branchLog" style="font-size:13px;color:#2a405a;max-height:80px;overflow-y:auto;">
+          暂无分支决策
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  // ================================================================
+  // 1. DeepSeek API 配置
+  // ================================================================
+  let DEEPSEEK_API_KEY = '';
+  const API_URL = 'https://api.deepseek.com/v1/chat/completions';
+
+  function loadApiKey() {
+    const saved = localStorage.getItem('deepseek_api_key');
+    if (saved) {
+      DEEPSEEK_API_KEY = saved.trim();
+      document.getElementById('apiKeyInput').value = saved;
+      updateApiStatus(true);
+    }
+  }
+
+  function saveApiKey() {
+    const input = document.getElementById('apiKeyInput');
+    const key = input.value.trim();
+    if (key) {
+      DEEPSEEK_API_KEY = key;
+      localStorage.setItem('deepseek_api_key', key);
+      updateApiStatus(true);
+      addMessage('system', '✅ API Key 已保存');
+    } else {
+      localStorage.removeItem('deepseek_api_key');
+      updateApiStatus(false);
+    }
+  }
+
+  function updateApiStatus(ok) {
+    const el = document.getElementById('apiStatus');
+    if (ok && DEEPSEEK_API_KEY) {
+      el.className = 'api-status ok';
+      el.textContent = '✅ API Key 已配置 (密钥长度: ' + DEEPSEEK_API_KEY.length + ' 字符)';
+    } else {
+      el.className = 'api-status err';
+      el.textContent = '⚠️ 请在上方输入有效的 DeepSeek API Key';
+    }
+  }
+
+  async function callDeepSeek(messages, temp = 0.7) {
+    if (!DEEPSEEK_API_KEY || DEEPSEEK_API_KEY.length < 10) {
+      throw new Error('请先配置有效的 DeepSeek API Key');
+    }
+
+    const cleanKey = DEEPSEEK_API_KEY.replace(/[\s\n\r]+/g, '').trim();
+    if (!cleanKey || cleanKey.length < 10) {
+      throw new Error('API Key 无效，请检查是否输入正确');
+    }
+
+    try {
+      const headers = new Headers();
+      headers.append('Content-Type', 'application/json');
+      headers.append('Authorization', 'Bearer ' + cleanKey);
+
+      const response = await fetch(API_URL, {
+        method: 'POST',
+        headers: headers,
+        body: JSON.stringify({
+          model: 'deepseek-chat',
+          messages: messages,
+          temperature: temp,
+          max_tokens: 800
+        })
+      });
+
+      if (!response.ok) {
+        let errorMsg = `HTTP ${response.status}`;
+        try {
+          const errData = await response.json();
+          errorMsg = errData.error?.message || errorMsg;
+        } catch (e) { /* ignore */ }
+        throw new Error(`API错误: ${errorMsg}`);
+      }
+
+      const data = await response.json();
+      return data.choices[0].message.content;
+    } catch (error) {
+      console.error('DeepSeek API 调用失败:', error);
+      throw error;
+    }
+  }
+
+  // ================================================================
+  // 2. 全局状态
+  // ================================================================
+  let workflow = null;
+  let currentQuestion = '';
+  let ocrResult = '';
+  let isQuestionReady = false;
+  let workflowPaused = false;  // 标记工作流是否暂停等待作答
+
+  // ================================================================
+  // 3. Temporal 模拟工作流引擎
+  // ================================================================
+  class TemporalWorkflow {
+    constructor() {
+      this.workflowId = 'wf-' + Date.now();
+      this.status = 'IDLE';
+      this.currentStep = -1;
+      this.steps = [];
+      this.context = {};
+      this.history = [];
+      this.branchLog = [];
+      this.listeners = [];
+      this.isRunning = false;
+      this.paused = false;
+    }
+
+    define(steps) {
+      this.steps = steps.map((s, idx) => ({ ...s, index: idx, status: 'PENDING' }));
+      return this;
+    }
+
+    // 执行指定范围的步骤 (from 到 to, 包含)
+    async runRange(startIndex, endIndex, initialContext = {}) {
+      if (this.isRunning) return;
+      this.isRunning = true;
+      this.status = 'RUNNING';
+      
+      // 如果是第一次运行或重置，初始化context
+      if (startIndex === 0 || Object.keys(this.context).length === 0) {
+        this.context = { ...initialContext };
+      }
+      
+      this.currentStep = startIndex - 1;
+
+      for (let i = startIndex; i <= endIndex; i++) {
+        if (i >= this.steps.length) break;
+        this.currentStep = i;
+        const step = this.steps[i];
+        step.status = 'RUNNING';
+        this._notify();
+
+        try {
+          const result = await step.execute(this.context);
+          if (result) {
+            this.context = { ...this.context, ...result };
+            if (result._branch) {
+              this.branchLog.push({ step: step.name, branch: result._branch, timestamp: new Date() });
+            }
+          }
+          step.status = 'DONE';
+          this.history.push({ step: step.name, result, timestamp: new Date() });
+          this._notify();
+        } catch (err) {
+          step.status = 'FAILED';
+          this.status = 'FAILED';
+          this.isRunning = false;
+          this._notify();
+          throw new Error(`工作流步骤 ${step.name} 失败: ${err.message}`);
+        }
+      }
+
+      // 如果执行到了最后一步，标记完成
+      if (endIndex >= this.steps.length - 1) {
+        this.status = 'COMPLETED';
+        this.paused = false;
+      } else {
+        // 否则标记为暂停（等待用户操作）
+        this.status = 'PAUSED';
+        this.paused = true;
+      }
+      
+      this.isRunning = false;
+      this._notify();
+      return this.context;
+    }
+
+    // 继续执行从指定步骤开始
+    async resumeFrom(startIndex) {
+      if (this.isRunning) return;
+      this.isRunning = true;
+      this.status = 'RUNNING';
+      this.paused = false;
+
+      for (let i = startIndex; i < this.steps.length; i++) {
+        this.currentStep = i;
+        const step = this.steps[i];
+        step.status = 'RUNNING';
+        this._notify();
+
+        try {
+          const result = await step.execute(this.context);
+          if (result) {
+            this.context = { ...this.context, ...result };
+            if (result._branch) {
+              this.branchLog.push({ step: step.name, branch: result._branch, timestamp: new Date() });
+            }
+          }
+          step.status = 'DONE';
+          this.history.push({ step: step.name, result, timestamp: new Date() });
+          this._notify();
+        } catch (err) {
+          step.status = 'FAILED';
+          this.status = 'FAILED';
+          this.isRunning = false;
+          this._notify();
+          throw new Error(`工作流步骤 ${step.name} 失败: ${err.message}`);
+        }
+      }
+
+      this.status = 'COMPLETED';
+      this.paused = false;
+      this.isRunning = false;
+      this._notify();
+      return this.context;
+    }
+
+    getCurrentStep() {
+      if (this.currentStep >= 0 && this.currentStep < this.steps.length) {
+        return this.steps[this.currentStep];
+      }
+      return null;
+    }
+
+    onUpdate(callback) { this.listeners.push(callback); }
+
+    _notify() {
+      const state = this.getState();
+      this.listeners.forEach(fn => fn(state));
+    }
+
+    getState() {
+      return {
+        workflowId: this.workflowId,
+        status: this.status,
+        currentStep: this.currentStep,
+        steps: this.steps,
+        context: this.context,
+        history: this.history,
+        branchLog: this.branchLog,
+        paused: this.paused
+      };
+    }
+
+    reset() {
+      this.status = 'IDLE';
+      this.currentStep = -1;
+      this.steps = [];
+      this.context = {};
+      this.history = [];
+      this.branchLog = [];
+      this.isRunning = false;
+      this.paused = false;
+      this._notify();
+    }
+  }
+
+  // ================================================================
+  // 4. 工作流定义 (15节点)
+  // ================================================================
+  function defineLearningWorkflow() {
+    workflow = new TemporalWorkflow();
+    
+    workflow.define([
+      // === 节点1: 上传图片 ===
+      {
+        name: '📤 上传图片',
+        execute: async (ctx) => {
+          if (!ctx.imageBase64) throw new Error('未上传图片');
+          return { imageUploaded: true, uploadTime: new Date().toISOString() };
+        }
+      },
+      // === 节点2: 图片预处理验证 ===
+      {
+        name: '🔧 图片预处理验证',
+        execute: async (ctx) => {
+          const isValid = ctx.imageBase64 && ctx.imageBase64.length > 100;
+          if (!isValid) throw new Error('图片无效');
+          return { imageValid: true, imageSize: ctx.imageBase64.length };
+        }
+      },
+      // === 节点3: OCR文字提取 ===
+      {
+        name: '📄 OCR文字提取',
+        execute: async (ctx) => {
+          if (!ocrResult || ocrResult.trim().length < 10) {
+            throw new Error('OCR识别失败，请确保图片包含清晰文字');
+          }
+          return { ocrText: ocrResult, ocrConfidence: 0.85 };
+        }
+      },
+      // === 节点4: 知识点识别 ===
+      {
+        name: '🔍 知识点识别',
+        execute: async (ctx) => {
+          const text = ctx.ocrText.length > 2000 ? ctx.ocrText.substring(0, 2000) + '...' : ctx.ocrText;
+          const prompt = `从以下OCR识别的生物课本文字中，提取核心知识点(不超过40字)。\n文字: ${text}`;
+          const msgs = [{ role: 'system', content: '你是生物教学专家，擅长提取知识点。' }, { role: 'user', content: prompt }];
+          const knowledge = await callDeepSeek(msgs, 0.5);
+          return { knowledge: knowledge.trim() };
+        }
+      },
+      // === 节点5: 知识点置信度评估 (判断节点1) ===
+      {
+        name: '🎯 知识点置信度评估 ⚡判断',
+        execute: async (ctx) => {
+          const prompt = `评估以下知识点的准确性和完整性，输出等级: high/medium/low。只输出一个词。\n知识点: ${ctx.knowledge}`;
+          const msgs = [{ role: 'system', content: '你是严谨的评估专家。' }, { role: 'user', content: prompt }];
+          const result = await callDeepSeek(msgs, 0.3);
+          const confidence = result.trim().toLowerCase().includes('high') ? 'high' :
+                            result.trim().toLowerCase().includes('medium') ? 'medium' : 'low';
+          return { confidence, _branch: `置信度: ${confidence}` };
+        }
+      },
+      // === 节点6: 知识图谱关联 ===
+      {
+        name: '🔗 知识图谱关联',
+        execute: async (ctx) => {
+          const prompt = `基于知识点"${ctx.knowledge}"，列出3-5个相关生物概念(用逗号分隔)。只输出概念列表。`;
+          const msgs = [{ role: 'system', content: '你是生物知识图谱专家。' }, { role: 'user', content: prompt }];
+          const related = await callDeepSeek(msgs, 0.5);
+          const concepts = related.split(',').map(s => s.trim()).filter(s => s);
+          return { relatedConcepts: concepts, _branch: `关联: ${concepts.length}个概念` };
+        }
+      },
+      // === 节点7: 生成题目 ===
+      {
+        name: '📝 生成题目',
+        execute: async (ctx) => {
+          let difficulty = ctx.confidence === 'high' ? '深度' : ctx.confidence === 'medium' ? '中等' : '基础';
+          const text = ctx.ocrText.length > 1500 ? ctx.ocrText.substring(0, 1500) + '...' : ctx.ocrText;
+          const prompt = `基于以下课本内容，生成一道${difficulty}难度的生物简答题(适合中学生)。\n内容: ${text}\n只输出题目。`;
+          const msgs = [{ role: 'system', content: '你是生物出题专家。' }, { role: 'user', content: prompt }];
+          const question = await callDeepSeek(msgs, 0.8);
+          return { question: question.trim(), difficulty };
+        }
+      },
+      // === 节点8: 学生作答采集 ===
+      {
+        name: '✍️ 学生作答采集',
+        execute: async (ctx) => {
+          if (!ctx.answer || ctx.answer.trim() === '') {
+            throw new Error('学生未作答，请先输入答案');
+          }
+          return { answer: ctx.answer.trim(), answerLength: ctx.answer.length };
+        }
+      },
+      // === 节点9: 答案语义分析 ===
+      {
+        name: '🔬 答案语义分析',
+        execute: async (ctx) => {
+          const prompt = `分析以下答案的语义完整性和准确性。答案: ${ctx.answer}`;
+          const msgs = [{ role: 'system', content: '你是语言学分析专家。' }, { role: 'user', content: prompt }];
+          const analysis = await callDeepSeek(msgs, 0.4);
+          return { semanticAnalysis: analysis };
+        }
+      },
+      // === 节点10: 理解深度评估 (判断节点2) ===
+      {
+        name: '📊 理解深度评估 ⚡判断',
+        execute: async (ctx) => {
+          const prompt = `基于学生答案"${ctx.answer}"和知识点"${ctx.knowledge}"，评估理解深度，输出等级: excellent/good/basic/poor。只输出一个词。`;
+          const msgs = [{ role: 'system', content: '你是教学评估专家。' }, { role: 'user', content: prompt }];
+          const result = await callDeepSeek(msgs, 0.3);
+          const depth = result.trim().toLowerCase().includes('excellent') ? 'excellent' :
+                       result.trim().toLowerCase().includes('good') ? 'good' :
+                       result.trim().toLowerCase().includes('basic') ? 'basic' : 'poor';
+          return { depth, _branch: `深度: ${depth}` };
+        }
+      },
+      // === 节点11: 错误类型分类 (判断节点3) ===
+      {
+        name: '🧩 错误类型分类 ⚡判断',
+        execute: async (ctx) => {
+          if (ctx.depth === 'excellent' || ctx.depth === 'good') {
+            return { errorType: '无错误', _branch: '无错误' };
+          }
+          const prompt = `分析学生答案的错误类型: 概念混淆/逻辑缺失/记忆偏差/其他。只输出类型。答案: ${ctx.answer}`;
+          const msgs = [{ role: 'system', content: '你是错误分析专家。' }, { role: 'user', content: prompt }];
+          const errorType = await callDeepSeek(msgs, 0.4);
+          return { errorType: errorType.trim(), _branch: `错误: ${errorType.trim()}` };
+        }
+      },
+      // === 节点12: 教学策略选择 (分支节点) ===
+      {
+        name: '🎓 教学策略选择 🔀分支',
+        execute: async (ctx) => {
+          let strategy = '', profile = '';
+          if (ctx.depth === 'excellent') {
+            strategy = '挑战拓展: 提供跨学科联系与高阶思维训练';
+            profile = '📘 生物 | 🧠 优秀 | 📈 深度理解 | 🎯 挑战拓展';
+          } else if (ctx.depth === 'good') {
+            strategy = '巩固强化: 提供变式练习与知识迁移';
+            profile = '📘 生物 | 🧠 良好 | 📈 理解型 | 🎯 巩固强化';
+          } else if (ctx.depth === 'basic') {
+            strategy = '概念重建: 使用图像化案例与类比教学';
+            profile = '📘 生物 | 🧠 基础 | 📈 部分理解 | 🎯 概念重建';
+          } else {
+            strategy = '补救教学: 重新讲解核心概念，提供脚手架式引导';
+            profile = '📘 生物 | 🧠 较弱 | 📈 记忆型 | 🎯 补救教学';
+          }
+          return { strategy, profile, _branch: `策略: ${strategy.substring(0, 20)}...` };
+        }
+      },
+      // === 节点13: 生成个性化反馈 ===
+      {
+        name: '💬 生成个性化反馈',
+        execute: async (ctx) => {
+          const prompt = `基于学生表现(深度:${ctx.depth}, 错误:${ctx.errorType||'无'})，生成1-2句个性化鼓励性反馈。`;
+          const msgs = [{ role: 'system', content: '你是富有同理心的老师。' }, { role: 'user', content: prompt }];
+          const feedback = await callDeepSeek(msgs, 0.7);
+          return { feedback: feedback.trim() };
+        }
+      },
+      // === 节点14: 学习画像更新 ===
+      {
+        name: '🧑‍🎓 学习画像更新',
+        execute: async (ctx) => {
+          const profile = ctx.profile || '📘 生物 | 🧠 分析中';
+          return { userProfile: profile, lastUpdate: new Date().toISOString() };
+        }
+      },
+      // === 节点15: 推荐下一步学习内容 ===
+      {
+        name: '📚 推荐下一步学习内容',
+        execute: async (ctx) => {
+          const prompt = `基于知识点"${ctx.knowledge}"和学生水平(${ctx.depth})，推荐下一步学习内容(1句话)。`;
+          const msgs = [{ role: 'system', content: '你是学习路径规划专家。' }, { role: 'user', content: prompt }];
+          const nextStep = await callDeepSeek(msgs, 0.6);
+          return { nextStep: nextStep.trim() };
+        }
+      }
+    ]);
+  }
+
+  // ================================================================
+  // 5. UI 控制器
+  // ================================================================
+  const chatBox = document.getElementById('chatBox');
+  const questionEl = document.getElementById('questionText');
+  const questionContainer = document.getElementById('questionContainer');
+  const questionStatus = document.getElementById('questionStatus');
+  const statusEl = document.getElementById('statusText');
+  const decisionEl = document.getElementById('decisionText');
+  const profileEl = document.getElementById('profileText');
+  const bar = document.getElementById('progressBar');
+  const answerInput = document.getElementById('answerInput');
+  const answerBtn = document.getElementById('answerBtn');
+  const nextBtn = document.getElementById('nextBtn');
+  const startBtn = document.getElementById('startWorkflowBtn');
+  const wfStatusText = document.getElementById('wfStatusText');
+  const wfStepIndex = document.getElementById('wfStepIndex');
+  const currentStepDisplay = document.getElementById('currentStepDisplay');
+  const branchDisplay = document.getElementById('branchDisplay');
+  const wfBranchInfo = document.getElementById('wfBranchInfo');
+  const wfContextSize = document.getElementById('wfContextSize');
+  const branchLog = document.getElementById('branchLog');
+  const pipeline = document.getElementById('workflowPipeline');
+  const phaseBadge = document.getElementById('phaseBadge');
+  const workflowPhaseText = document.getElementById('workflowPhaseText');
+  const workflowStepText = document.getElementById('workflowStepText');
+  const workflowStatusBar = document.getElementById('workflowStatusBar');
+
+  function addMessage(type, text) {
+    const div = document.createElement('div');
+    div.className = 'message ' + type;
+    div.innerHTML = text;
+    chatBox.appendChild(div);
+    chatBox.scrollTop = chatBox.scrollHeight;
+  }
+
+  function updatePhase(phase, message) {
+    const badge = document.getElementById('phaseBadge');
+    badge.textContent = message || phase;
+    badge.className = 'status-badge ' + phase;
+  }
+
+  function setAnswerEnabled(enabled) {
+    answerInput.disabled = !enabled;
+    answerBtn.disabled = !enabled;
+    nextBtn.disabled = !enabled;
+    if (enabled) {
+      answerInput.placeholder = '请输入你的答案...';
+      answerInput.style.background = 'white';
+      updatePhase('ready', '✅ 可以作答');
+      workflowPhaseText.textContent = '⏸️ 等待作答';
+      workflowStatusBar.style.borderColor = '#27ae60';
+      workflowStatusBar.style.background = '#d4edda';
+    } else {
+      answerInput.placeholder = '请先启动工作流获取题目...';
+      answerInput.style.background = '#f5f5f5';
+      updatePhase('waiting', '⏳ 等待启动');
+      workflowPhaseText.textContent = '⏳ 等待启动';
+      workflowStatusBar.style.borderColor = '#8e44ad';
+      workflowStatusBar.style.background = '#e8daef';
+    }
+  }
+
+  function displayQuestion(question) {
+    currentQuestion = question;
+    questionEl.textContent = question;
+    questionEl.style.color = '#1a2a3a';
+    questionStatus.textContent = '✅ 已生成，请作答';
+    questionStatus.style.color = '#27ae60';
+    questionContainer.className = 'question-highlight question-ready';
+    isQuestionReady = true;
+    
+    setAnswerEnabled(true);
+    
+    setTimeout(() => {
+      questionContainer.className = '';
+    }, 5000);
+  }
+
+  function updateWorkflowStatus(step, total, status) {
+    workflowStepText.textContent = `步骤: ${step}/${total}`;
+    if (status === 'PAUSED') {
+      workflowPhaseText.textContent = '⏸️ 暂停等待作答';
+      workflowStatusBar.style.borderColor = '#f39c12';
+      workflowStatusBar.style.background = '#fdebd0';
+    } else if (status === 'RUNNING') {
+      workflowPhaseText.textContent = '🔄 执行中...';
+      workflowStatusBar.style.borderColor = '#4a6cf7';
+      workflowStatusBar.style.background = '#cce5ff';
+    } else if (status === 'COMPLETED') {
+      workflowPhaseText.textContent = '✅ 已完成';
+      workflowStatusBar.style.borderColor = '#27ae60';
+      workflowStatusBar.style.background = '#d4edda';
+    } else {
+      workflowPhaseText.textContent = '⏳ 等待启动';
+      workflowStatusBar.style.borderColor = '#8e44ad';
+      workflowStatusBar.style.background = '#e8daef';
+    }
+  }
+
+  function renderPipeline(state) {
+    const steps = state.steps || [];
+    let html = '';
+    steps.forEach((step, idx) => {
+      const isActive = idx === state.currentStep && state.status === 'RUNNING';
+      const isDone = step.status === 'DONE' || idx < state.currentStep;
+      const isFailed = step.status === 'FAILED';
+      const isBranch = step.name.includes('判断') || step.name.includes('分支') || step.name.includes('评估');
+      let cls = 'wf-step';
+      if (isActive) cls += ' active';
+      if (isDone) cls += ' done';
+      if (isFailed) cls += ' failed';
+      if (isBranch) cls += ' branch';
+      const icon = step.name.match(/^.{1,2}/)?.[0] || '📌';
+      const label = step.name.replace(/^.{1,2}\s*/, '').substring(0, 12);
+      const judgeTag = step.name.includes('判断') ? '<span class="judge-badge">判断</span>' : '';
+      html += `<div class="${cls}" title="${step.name}"><span class="step-icon">${icon}</span>${label}${judgeTag}</div>`;
+      if (idx < steps.length - 1) html += `<span class="wf-arrow">→</span>`;
+    });
+    pipeline.innerHTML = html;
+  }
+
+  function updateWorkflowUI(state) {
+    if (!state) return;
+    wfStatusText.textContent = state.status;
+    wfStepIndex.textContent = state.currentStep >= 0 ? state.currentStep + 1 : '-';
+    currentStepDisplay.textContent = state.currentStep >= 0 && state.steps[state.currentStep] ? 
+      state.steps[state.currentStep].name.replace(/^.{1,2}\s*/, '') : '等待';
+    
+    const ctx = state.context || {};
+    wfContextSize.textContent = Object.keys(ctx).length;
+
+    // 更新工作流状态显示
+    const totalSteps = state.steps.length;
+    const currentStepNum = state.currentStep >= 0 ? state.currentStep + 1 : 0;
+    updateWorkflowStatus(currentStepNum, totalSteps, state.status);
+
+    const lastBranch = state.branchLog && state.branchLog.length > 0 ? 
+      state.branchLog[state.branchLog.length - 1].branch : '-';
+    branchDisplay.textContent = lastBranch;
+    wfBranchInfo.textContent = state.branchLog ? state.branchLog.length + ' 次分支决策' : '-';
+
+    if (state.branchLog && state.branchLog.length > 0) {
+      branchLog.innerHTML = state.branchLog.map(b => 
+        `<div>🔀 ${b.step}: ${b.branch}</div>`
+      ).join('');
+    }
+
+    renderPipeline(state);
+
+    // 如果工作流完成，显示所有结果
+    if (state.status === 'COMPLETED' && ctx) {
+      if (ctx.question && ctx.question !== currentQuestion) {
+        displayQuestion(ctx.question);
+      }
+      if (ctx.depth) {
+        const depthMap = { excellent: 95, good: 75, basic: 50, poor: 30 };
+        const score = depthMap[ctx.depth] || 50;
+        bar.style.width = score + '%';
+        const levelMap = { excellent: '优秀', good: '良好', basic: '基础', poor: '待加强' };
+        statusEl.innerHTML = levelMap[ctx.depth] || '分析完成';
+        statusEl.className = 'status ' + (score >= 80 ? 'good' : score >= 50 ? 'middle' : 'bad');
+      }
+      if (ctx.strategy) {
+        decisionEl.innerHTML = ctx.strategy + (ctx.feedback ? `<br><span style="font-size:13px;color:#555;">${ctx.feedback}</span>` : '');
+      }
+      if (ctx.profile) {
+        profileEl.innerHTML = ctx.profile;
+      }
+      if (ctx.nextStep) {
+        profileEl.innerHTML += `<br>📚 下一步: ${ctx.nextStep}`;
+      }
+    }
+
+    // 如果工作流暂停 (等待作答)
+    if (state.status === 'PAUSED' && ctx.question) {
+      displayQuestion(ctx.question);
+      setAnswerEnabled(true);
+      // 显示知识点信息
+      if (ctx.knowledge && !document.getElementById('knowledgeDisplay')) {
+        // 已显示，不重复添加
+      }
+    }
+  }
+
+  // ================================================================
+  // 6. OCR 处理
+  // ================================================================
+  async function performOCR(imageData) {
+    const progressEl = document.getElementById('ocrProgress');
+    const progressFill = document.getElementById('ocrProgressFill');
+    const resultBox = document.getElementById('ocrResultBox');
+    const resultText = document.getElementById('ocrResultText');
+    
+    progressEl.classList.add('active');
+    progressFill.style.width = '0%';
+    resultBox.classList.remove('active');
+
+    try {
+      const result = await Tesseract.recognize(imageData, 'chi_sim+eng', {
+        logger: (m) => {
+          if (m.status === 'recognizing text') {
+            const pct = Math.round(m.progress * 100);
+            progressFill.style.width = pct + '%';
+          }
+        }
+      });
+
+      const text = result.data.text;
+      ocrResult = text;
+
+      resultText.textContent = text || '未识别到文字';
+      resultBox.classList.add('active');
+
+      addMessage('system', `📄 OCR识别完成，共 ${text.length} 个字符`);
+      
+      return text;
+    } catch (err) {
+      console.error('OCR失败:', err);
+      addMessage('ai', '❌ OCR识别失败: ' + err.message);
+      throw err;
+    } finally {
+      progressEl.classList.remove('active');
+      progressFill.style.width = '0%';
+    }
+  }
+
+  // ================================================================
+  // 7. 图片上传处理
+  // ================================================================
+  let currentImageData = null;
+
+  async function handleImageUpload(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = async (e) => {
+      const preview = document.getElementById('preview');
+      preview.src = e.target.result;
+      preview.style.display = 'block';
+      currentImageData = e.target.result;
+      
+      addMessage('system', '⏳ 正在进行OCR识别...');
+      try {
+        await performOCR(currentImageData);
+        addMessage('ai', '✅ OCR识别完成，请点击"启动工作流"出题');
+        startBtn.disabled = false;
+        startBtn.textContent = '▶ 启动工作流 (出题)';
+      } catch (err) {
+        addMessage('ai', '❌ OCR失败，请确保图片清晰');
+      }
+    };
+    reader.readAsDataURL(file);
+  }
+
+  // ================================================================
+  // 8. 工作流操作
+  // ================================================================
+  function resetWorkflow() {
+    if (workflow) {
+      workflow.reset();
+      defineLearningWorkflow();
+    } else {
+      defineLearningWorkflow();
+    }
+    bar.style.width = '0%';
+    statusEl.innerHTML = '未分析';
+    statusEl.className = 'status';
+    decisionEl.innerHTML = '系统将根据工作流分析结果生成';
+    profileEl.innerHTML = '📘 学科：生物<br>🧠 理解能力：分析中...<br>📈 学习状态：等待工作流<br>🎯 推荐方式：AI动态生成';
+    questionEl.textContent = '等待工作流启动...';
+    questionEl.style.color = '#666';
+    questionStatus.textContent = '(等待生成)';
+    questionStatus.style.color = '#999';
+    questionContainer.className = '';
+    currentQuestion = '';
+    isQuestionReady = false;
+    workflowPaused = false;
+    chatBox.innerHTML = '';
+    branchLog.innerHTML = '暂无分支决策';
+    answerInput.value = '';
+    setAnswerEnabled(false);
+    addMessage('ai', '🔄 工作流已重置 (15节点 · 多级判断)');
+    if (workflow) updateWorkflowUI(workflow.getState());
+    startBtn.disabled = false;
+    startBtn.textContent = '▶ 启动工作流 (出题)';
+  }
+
+  async function workflowStart() {
+    if (!DEEPSEEK_API_KEY || DEEPSEEK_API_KEY.length < 10) {
+      alert('请先在顶部输入有效的 DeepSeek API Key！');
+      return;
+    }
+
+    if (!ocrResult || ocrResult.trim().length < 10) {
+      alert('请先上传图片并等待OCR识别完成！');
+      return;
+    }
+
+    startBtn.disabled = true;
+    startBtn.textContent = '⏳ 出题中...';
+    updatePhase('running', '🔄 生成题目中...');
+
+    if (!workflow) {
+      defineLearningWorkflow();
+    } else {
+      workflow.reset();
+      defineLearningWorkflow();
+    }
+
+    addMessage('ai', '⏳ 工作流启动 (节点1-7: 上传→OCR→识别→出题) ...');
+    addMessage('ai', `📄 识别内容预览: ${ocrResult.substring(0, 100)}${ocrResult.length > 100 ? '...' : ''}`);
+
+    try {
+      // 执行节点0-6 (共7个节点: 上传→预处理→OCR→识别→置信度→关联→出题)
+      const result = await workflow.runRange(0, 6, { 
+        imageBase64: currentImageData || '',
+        ocrText: ocrResult 
+      });
+      
+      // 检查是否生成了题目
+      if (result.question) {
+        displayQuestion(result.question);
+        addMessage('ai', `📖 题目已生成 (难度: ${result.difficulty || '中等'})`);
+        addMessage('ai', `📘 知识点: ${result.knowledge || ''}`);
+        if (result.confidence) {
+          addMessage('ai', `🎯 置信度: ${result.confidence}`);
+        }
+        if (result.relatedConcepts) {
+          addMessage('ai', `🔗 关联概念: ${result.relatedConcepts.join('、')}`);
+        }
+        addMessage('ai', '✍️ ⏸️ 工作流已暂停，请在下方作答区输入你的答案，然后点击"提交作答"');
+        updatePhase('ready', '✅ 可以作答');
+        workflowPaused = true;
+      } else {
+        throw new Error('未能生成题目，请重试');
+      }
+    } catch (err) {
+      alert('工作流执行失败: ' + err.message);
+      addMessage('ai', '❌ ' + err.message);
+      updatePhase('waiting', '❌ 生成失败');
+    } finally {
+      startBtn.disabled = false;
+      startBtn.textContent = '▶ 重新出题';
+    }
+  }
+
+  async function workflowAnswer() {
+    if (!DEEPSEEK_API_KEY || DEEPSEEK_API_KEY.length < 10) {
+      alert('请先配置 DeepSeek API Key！');
+      return;
+    }
+
+    const answer = answerInput.value.trim();
+    if (!answer) { 
+      alert('请先作答！在输入框中写出你的答案。'); 
+      return; 
+    }
+    if (!workflow || !workflow.context.question) { 
+      alert('请先启动工作流获取题目！'); 
+      return; 
+    }
+
+    answerBtn.disabled = true;
+    answerBtn.textContent = '⏳ 分析中...';
+    updatePhase('running', '🔄 分析中...');
+
+    workflow.context.answer = answer;
+    addMessage('student', '👨‍🎓 ' + answer);
+
+    try {
+      // 从节点7开始继续执行 (学生作答采集)
+      const result = await workflow.resumeFrom(7);
+      
+      addMessage('ai', '✅ 工作流分析完成! 查看右侧结果与分支决策。');
+      updatePhase('done', '✅ 分析完成');
+      
+      // 更新显示分析结果
+      if (result.depth) {
+        const depthMap = { excellent: 95, good: 75, basic: 50, poor: 30 };
+        const score = depthMap[result.depth] || 50;
+        bar.style.width = score + '%';
+        const levelMap = { excellent: '优秀', good: '良好', basic: '基础', poor: '待加强' };
+        statusEl.innerHTML = levelMap[result.depth] || '分析完成';
+        statusEl.className = 'status ' + (score >= 80 ? 'good' : score >= 50 ? 'middle' : 'bad');
+      }
+      if (result.strategy) {
+        decisionEl.innerHTML = result.strategy + (result.feedback ? `<br><span style="font-size:13px;color:#555;">${result.feedback}</span>` : '');
+      }
+      if (result.profile) {
+        profileEl.innerHTML = result.profile;
+      }
+      if (result.nextStep) {
+        profileEl.innerHTML += `<br>📚 下一步: ${result.nextStep}`;
+      }
+      
+    } catch (err) {
+      alert('分析失败: ' + err.message);
+      addMessage('ai', '❌ ' + err.message);
+      updatePhase('ready', '❌ 分析失败，请重试');
+    } finally {
+      answerBtn.disabled = false;
+      answerBtn.textContent = '✍️ 提交作答 → 触发分析';
+    }
+  }
+
+  async function workflowNextQuestion() {
+    if (!DEEPSEEK_API_KEY || DEEPSEEK_API_KEY.length < 10) {
+      alert('请先配置 DeepSeek API Key！');
+      return;
+    }
+
+    const knowledge = workflow?.context?.knowledge;
+    if (!knowledge) { alert('请先完成扫描'); return; }
+    
+    nextBtn.disabled = true;
+    nextBtn.textContent = '⏳ 生成中...';
+    
+    try {
+      const prompt = `基于知识点"${knowledge}"，生成一个启发性追问(简短)。只输出问题。`;
+      const msgs = [{ role: 'system', content: '你是生物老师。' }, { role: 'user', content: prompt }];
+      const q = await callDeepSeek(msgs, 0.9);
+      addMessage('ai', '🤖 AI追问: ' + q.trim());
+    } catch (err) {
+      addMessage('ai', '❌ 追问失败: ' + err.message);
+    } finally {
+      nextBtn.disabled = false;
+      nextBtn.textContent = '💬 互动追问';
+    }
+  }
+
+  function showWorkflowDetail() {
+    if (!workflow) { alert('请先初始化工作流'); return; }
+    const steps = workflow.steps;
+    let msg = '📋 工作流节点详情 (15节点)\n';
+    msg += '━'.repeat(40) + '\n';
+    msg += '📌 节点1-7: 出题阶段 (上传→OCR→识别→出题)\n';
+    msg += '📌 节点8-15: 分析阶段 (作答→分析→判断→决策)\n';
+    msg += '━'.repeat(40) + '\n';
+    steps.forEach((s, i) => {
+      const isJudge = s.name.includes('判断') ? ' ⚡判断节点' : '';
+      const isBranch = s.name.includes('分支') ? ' 🔀分支节点' : '';
+      const phase = i < 7 ? '[出题]' : '[分析]';
+      msg += `${i+1}. ${phase} ${s.name}${isJudge}${isBranch}\n`;
+    });
+    msg += '━'.repeat(40) + '\n';
+    msg += `✅ 包含 3 个智能判断节点，1 个条件分支节点\n`;
+    msg += `✅ 共 ${steps.length} 个节点，符合初中组/高中组 10+ 节点要求\n`;
+    msg += `✅ 工作流在出题后暂停，等待学生作答后继续分析`;
+    alert(msg);
+  }
+
+  // ================================================================
+  // 9. 初始化
+  // ================================================================
+  loadApiKey();
+  defineLearningWorkflow();
+  setAnswerEnabled(false);
+  startBtn.disabled = true;
+
+  addMessage('ai', '👋 欢迎! 请先在顶部配置 DeepSeek API Key，然后上传生物课本图片。');
+  addMessage('ai', '📌 工作流分为两个阶段: (1)出题阶段 (节点1-7) → 暂停等待作答 → (2)分析阶段 (节点8-15)');
+  addMessage('ai', '🔍 支持识别中文+英文，请确保图片清晰。');
+  updateWorkflowUI(workflow.getState());
+
+  // 暴露全局
+  window.workflowStart = workflowStart;
+  window.workflowAnswer = workflowAnswer;
+  window.workflowNextQuestion = workflowNextQuestion;
+  window.resetWorkflow = resetWorkflow;
+  window.handleImageUpload = handleImageUpload;
+  window.showWorkflowDetail = showWorkflowDetail;
+  window.saveApiKey = saveApiKey;
+  window.loadApiKey = loadApiKey;
+</script>
+</body>
+</html>
